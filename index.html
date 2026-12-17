@@ -563,6 +563,15 @@ body::before {
 }
 .att-chip img { width: 26px; height: 26px; object-fit: cover; border-radius: 5px; }
 .att-chip button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.95rem; padding: 0 2px; }
+/* Attachment previews above the text box */
+#atts .at { position: relative; width: 64px; height: 64px; flex-shrink: 0; }
+#atts .at img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 10px; border: 1px solid var(--line); }
+#atts .at.f { width: auto; max-width: 100%; height: 36px; display: flex; align-items: center; padding: 0 30px 0 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(10, 26, 44, 0.9); color: var(--ink); font-size: 0.75rem; }
+#atts .at.f span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#atts .at button { position: absolute; top: 3px; right: 3px; width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.35); background: rgba(0,0,0,0.75); color: #fff; font-size: 0.7rem; cursor: pointer; display: grid; place-items: center; padding: 0; }
+/* Photos inside sent messages */
+.row.me .bubble { min-width: 0; }
+.row.me .bubble img.pic { display: block; width: auto; height: auto; max-width: min(100%, 280px); max-height: min(320px, 45vh); border-radius: 10px; margin-bottom: 6px; }
 
 .composer-bar {
   display: flex; align-items: center; gap: 8px;
@@ -1734,7 +1743,7 @@ body.listening .hero-mic{animation:hmpulse 1.1s ease-in-out infinite}
 
 <!-- Bottom Composer Dock -->
 <footer class="composer-dock">
-  <div class="mode-row"><label for="modeSelect">AI Mode:</label><select id="modeSelect" class="mode-sel"><option value="default">Balanced</option></select></div>
+  <div class="mode-row"><button type="button" class="rt-open" id="rtOpen">Tools</button><select id="rtAgent" class="mode-sel" aria-label="Agent"><option value="">General</option><option value="study">Study</option><option value="code">Coder</option><option value="business">Business</option><option value="writer">Writer</option></select><label for="modeSelect">AI Mode:</label><select id="modeSelect" class="mode-sel"><option value="default">Balanced</option></select></div>
   <div class="cmd-pal" id="cmdPal" role="listbox" aria-label="Quick commands">
     <button type="button" class="cmd-item" data-cmd="/explain"><b>/explain</b><span>Break down any topic simply</span></button>
     <button type="button" class="cmd-item" data-cmd="/translate"><b>/translate</b><span>Translate naturally to any language</span></button>
@@ -1820,7 +1829,9 @@ function saveS(){ try { localStorage.setItem("rossie-set", JSON.stringify(S)); }
 function toast(m){ const t = $("toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove("on"), 2200); }
 function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
 function vlang(){ return (LANGS[S.lang] && LANGS[S.lang][1]) || navigator.language || "en-US"; }
-function prof(){ return {name:S.name, tone:S.tone, warmth:S.warmth, enth:S.enth, lists:S.lists, emoji:S.emoji, custom:(S.jarvis ? JV_TXT + " " : "") + S.custom, lang:S.lang === "auto" ? "" : (LANGS[S.lang] ? LANGS[S.lang][0] : ""), mem:S.memOn ? S.mem : []}; }
+const AGENTS={study:"Act as a study tutor: teach step by step and check understanding.",code:"Act as a coding specialist: find the root cause and give working code.",business:"Act as a business analyst: use only given data and state assumptions.",writer:"Act as a writing editor: keep the user's voice and tighten the text."};
+function agentTxt(){ const e=document.getElementById("rtAgent"); return e&&AGENTS[e.value]?AGENTS[e.value]+" ":""; }
+function prof(){ return {name:S.name, tone:S.tone, warmth:S.warmth, enth:S.enth, lists:S.lists, emoji:S.emoji, custom:agentTxt()+(S.jarvis ? JV_TXT + " " : "") + S.custom, lang:S.lang === "auto" ? "" : (LANGS[S.lang] ? LANGS[S.lang][0] : ""), mem:S.memOn ? S.mem.slice(-20) : []}; }
 function md(src){
   const blocks = [];
   src = esc(src).replace(/```(?:\w+)?\n?([\s\S]*?)```/g, (m, c) => { blocks.push(c.replace(/\n$/, "")); return "\u0000" + (blocks.length - 1) + "\u0000"; });
@@ -1927,9 +1938,10 @@ function renderAtts(){
   const z = $("atts");
   z.innerHTML = att.imgs.map((u,i)=>'<div class="at"><img src="'+u+'" alt="Photo"><button data-act="rmimg" data-id="'+i+'">✕</button></div>').join("") + (att.file ? '<div class="at f"><span>▤ '+esc(att.file.name)+'</span><button data-act="rmfile">✕</button></div>' : "");
   z.classList.toggle("on", hasAtt());
+  input.dispatchEvent(new Event("input"));
 }
 function shrinkImg(f){ return new Promise((ok,no)=>{ const im=new Image(); im.onload=()=>{ const k=Math.min(1,1024/Math.max(im.width,im.height)), c=document.createElement("canvas"); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k); c.getContext("2d").drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(im.src); ok(c.toDataURL("image/jpeg",0.8)); }; im.onerror=no; im.src=URL.createObjectURL(f); }); }
-$("fcam").onchange = $("fpho").onchange = async e => { for (const f of e.target.files) { if (att.imgs.length>=3) { toast("Max 3 photos"); break; } try { att.imgs.push(await shrinkImg(f)); } catch(err){} } renderAtts(); e.target.value=""; };
+$("fcam").onchange = $("fpho").onchange = async e => { for (const f of e.target.files) { if (att.imgs.length>=3) { toast("Max 3 photos"); break; } try { att.imgs.push(await shrinkImg(f)); } catch(err){ toast("Couldn’t read that photo"); } } renderAtts(); e.target.value=""; };
 $("ffile").onchange = async e => { const f=e.target.files[0]; e.target.value=""; if(!f)return; if(f.size>2e6){toast("Max 2 MB");return;} let t=""; try{t=await f.text();}catch(err){} if(!t||/\u0000/.test(t.slice(0,2000))){toast("Text files only");return;} att.file={name:f.name.slice(0,60),text:t.slice(0,12000)}; renderAtts(); };
 
 function addMe(text, at){ const r=document.createElement("div"); r.className="row me"; const b=document.createElement("div"); b.className="bubble"; if(at&&at.imgs) at.imgs.forEach(u=>{const im=document.createElement("img");im.src=u;im.className="pic";b.appendChild(im);}); const t=document.createElement("div"); t.textContent=text+(at&&at.file?"\n▤ "+at.file.name:""); b.appendChild(t); r.appendChild(b); log.appendChild(r); $("mainWrap").scrollTop=$("mainWrap").scrollHeight; }
@@ -2015,7 +2027,7 @@ document.addEventListener("click", e => {
   else if (a==="avrm") { S.avatar=""; saveS(); paintIdentity(); toast("Avatar removed"); }
   else if (a==="memadd") { const v=$("memin").value.trim(); if(v){S.mem.push(v.slice(0,200));S.mem=S.mem.slice(-25);saveS();$("memin").value="";renderMem();toast("Saved");} }
   else if (a==="rmmem") { S.mem.splice(+id,1); saveS(); renderMem(); }
-  else if (a==="wipe") openModal({title:"Delete all data?",msg:"Clears all chats, memories, and settings.",okLabel:"Delete All",onOk:()=>{try{localStorage.removeItem("rossie-chats");localStorage.removeItem("rossie-set");}catch(e){}location.reload();}});
+  else if (a==="wipe") openModal({title:"Delete all data?",msg:"Clears all chats, memories, and settings.",okLabel:"Delete All",onOk:()=>{try{localStorage.removeItem("rossie-chats");localStorage.removeItem("rossie-set");["rossie-tasks","rossie-agent","rossie-batalert"].forEach(k=>localStorage.removeItem(k));}catch(e){}location.reload();}});
 });
 
 $("statusBtn").onclick = e => { e.stopPropagation(); $("statusPop").classList.toggle("on"); };
@@ -2046,7 +2058,7 @@ $("sspeak").onchange = e => { speakAll=e.target.checked; $("sndBtn").classList.t
 $("avfile").onchange = e => { const f=e.target.files[0]; if(!f)return; const img=new Image(); img.onload=()=>{const c=document.createElement("canvas"),m=Math.min(img.width,img.height);c.width=c.height=160;c.getContext("2d").drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,160,160);S.avatar=c.toDataURL("image/jpeg",0.8);saveS();paintIdentity();URL.revokeObjectURL(img.src);}; img.src=URL.createObjectURL(f); };
 
 input.addEventListener("input", () => { input.style.height="auto"; input.style.height=Math.min(input.scrollHeight,110)+"px"; });
-input.addEventListener("keydown", e => { if(e.key==="Enter"&&!e.shiftKey&&matchMedia("(hover:hover)").matches){e.preventDefault();$("form").requestSubmit();} });
+input.addEventListener("keydown", e => { if(e.key==="Enter"&&!e.shiftKey&&matchMedia("(hover:hover)").matches){e.preventDefault(); if(!busy) $("form").requestSubmit();} });
 $("form").addEventListener("submit", e => { e.preventDefault(); if(busy){stopGen();return;} let t=input.value.trim(); if(!t&&!hasAtt()){openVoice();return;} if(!t) t=att.imgs.length?"What is in this photo?":"Summarize this file."; const at={imgs:att.imgs,file:att.file}; att={imgs:[],file:null}; input.value=""; input.style.height="auto"; renderAtts(); ask(t,false,at); });
 
 syncSettingsUI();
@@ -2108,7 +2120,7 @@ requestAnimationFrame(frame);
     if (!goBtn || !goIcon) return;
     if (goBtn.classList.contains("busy")) {
       goIcon.innerHTML = STOP_SVG;
-    } else if (inp && inp.value.trim().length > 0) {
+    } else if (inp && (inp.value.trim().length > 0 || hasAtt())) {
       goIcon.innerHTML = SEND_SVG;
     } else {
       goIcon.innerHTML = MIC_SVG;
@@ -2117,7 +2129,7 @@ requestAnimationFrame(frame);
   if (inp) inp.addEventListener("input", syncGoIcon);
   if (goBtn) {
     goBtn.addEventListener("click", (e) => {
-      if (!goBtn.classList.contains("busy") && inp && inp.value.trim().length === 0) {
+      if (!goBtn.classList.contains("busy") && inp && inp.value.trim().length === 0 && !hasAtt()) {
         e.preventDefault();
         e.stopPropagation();
         const hm = document.getElementById("heroMic");
@@ -2511,6 +2523,73 @@ requestAnimationFrame(frame);
     cvs.forEach(c => draw(c, col));
   }
   frame();
+})();
+</script>
+<style>
+#rtools{position:fixed;inset:0;z-index:200;display:none;background:rgba(0,0,0,.7);align-items:flex-end;justify-content:center}
+#rtools.on{display:flex}
+#rtools .box{width:100%;max-width:560px;max-height:85vh;overflow-y:auto;background:#06111e;color:#e6f2ff;border:1px solid rgba(94,198,255,.3);border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom,0px));font-size:.85rem}
+#rtools h3{font-size:.95rem;margin:18px 0 8px}
+#rtools .r{display:flex;gap:8px;align-items:center;margin:6px 0}
+#rtools .r span{flex:1;min-width:0;overflow-wrap:anywhere}
+#rtools input[type=text]{flex:1;min-width:0;background:#0a1a2c;color:#f4f9ff;border:1px solid rgba(94,198,255,.3);border-radius:8px;padding:8px}
+#rtools button,.rt-open{background:#0a1a2c;color:#cfe7fb;border:1px solid rgba(94,198,255,.35);border-radius:8px;padding:6px 10px;cursor:pointer;font-size:.75rem}
+#rtools .done{text-decoration:line-through;opacity:.55}
+#rtools pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.75rem}
+</style>
+<div id="rtools" role="dialog" aria-label="Rossie tools"><div class="box">
+<div class="r"><span><b>Tools and status</b></span><button id="rtX">Close</button></div>
+<h3>Status</h3><pre id="rtStat"></pre>
+<label class="r"><input type="checkbox" id="rtBat"><span>Low battery alerts (only while Rossie is open)</span></label>
+<h3>Tasks</h3><form class="r" id="rtTF"><input type="text" id="rtTI" placeholder="New task" maxlength="200"><button>Add</button></form><div id="rtTasks"></div>
+<h3>Memory</h3><form class="r" id="rtMF"><input type="text" id="rtMI" placeholder="Something to remember" maxlength="200"><button>Save</button></form><div id="rtMem"></div>
+<h3>CSV analytics</h3><input type="file" id="rtCsv" accept=".csv,text/csv"><pre id="rtOut"></pre><button id="rtAsk" hidden>Ask Rossie for insights</button>
+<h3>Website security headers</h3><form class="r" id="rtSF"><input type="text" id="rtURL" value="https://scilentwacher.github.io/"><button>Check</button></form><pre id="rtSec"></pre>
+</div></div>
+<script>
+(function(){
+const q=id=>document.getElementById(id), box=q("rtools");
+const get=()=>{try{return JSON.parse(localStorage.getItem("rossie-tasks"))||[]}catch(e){return[]}};
+const put=a=>{try{localStorage.setItem("rossie-tasks",JSON.stringify(a))}catch(e){toast("Storage full")}tasks()};
+function addTask(t){put([...get(),{t,d:false}])}
+function row(parent,text,cls,buttons){const r=document.createElement("div");r.className="r";const s=document.createElement("span");s.textContent=text;s.className=cls;r.appendChild(s);buttons.forEach(([l,f])=>{const b=document.createElement("button");b.textContent=l;b.onclick=f;r.appendChild(b)});parent.appendChild(r)}
+function tasks(){const z=q("rtTasks");z.innerHTML="";get().forEach((x,i)=>row(z,x.t,x.d?"done":"",[[x.d?"Undo":"Done",()=>{const a=get();a[i].d=!a[i].d;put(a)}],["Delete",()=>{const a=get();a.splice(i,1);put(a)}]]))}
+function mem(){const z=q("rtMem");z.innerHTML="";if(!S.memOn)z.textContent="Memory is turned off in Settings.";S.mem.forEach((m,i)=>row(z,m,"",[["Edit",()=>{q("rtMI").value=m;S.mem.splice(i,1);keep();q("rtMI").focus()}],["Delete",()=>{S.mem.splice(i,1);keep()}]]))}
+function keep(){saveS();renderMem();mem()}
+let batt=null,warned=false;
+async function status(){let n=0;try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith("rossie"))n+=(k.length+localStorage.getItem(k).length)*2}}catch(e){}
+q("rtStat").textContent="Network: "+(navigator.onLine?"online":"offline")+"\nBattery: "+(batt?Math.round(batt.level*100)+"%"+(batt.charging?" (charging)":""):"not available in this browser")+"\nRossie storage: about "+(n/1024).toFixed(1)+" KB"}
+function check(){status();if(!batt||!q("rtBat").checked)return;if(batt.level<=.2&&!batt.charging){if(!warned){warned=true;toast("Battery low: "+Math.round(batt.level*100)+"%")}}else warned=false}
+try{q("rtBat").checked=localStorage.getItem("rossie-batalert")==="1"}catch(e){}
+q("rtBat").onchange=e=>{try{localStorage.setItem("rossie-batalert",e.target.checked?"1":"0")}catch(x){}warned=false;check()};
+if(navigator.getBattery)navigator.getBattery().then(b=>{batt=b;b.onlevelchange=b.onchargingchange=check;check()}).catch(()=>{});
+addEventListener("online",()=>{status();toast("Back online")});addEventListener("offline",()=>{status();toast("You are offline")});
+function open_(){tasks();mem();status();box.classList.add("on")}
+q("rtOpen").onclick=open_;q("rtX").onclick=()=>box.classList.remove("on");box.onclick=e=>{if(e.target===box)box.classList.remove("on")};
+addEventListener("keydown",e=>{if(e.key==="Escape")box.classList.remove("on")});
+q("rtTF").onsubmit=e=>{e.preventDefault();const t=q("rtTI").value.trim();if(t){addTask(t);q("rtTI").value=""}};
+q("rtMF").onsubmit=e=>{e.preventDefault();const t=q("rtMI").value.trim();if(t){if(!S.mem.includes(t))S.mem=[...S.mem,t].slice(-20);q("rtMI").value="";keep()}};
+/* chat commands: open <site>, add task <text>, show tasks */
+const SITES={youtube:"https://youtube.com",google:"https://google.com",instagram:"https://instagram.com",github:"https://github.com",gmail:"https://mail.google.com",whatsapp:"https://web.whatsapp.com",maps:"https://maps.google.com"};
+q("form").addEventListener("submit",e=>{if(busy||hasAtt())return;const t=input.value.trim();let m,done=false;
+if(m=t.match(/^open\s+(\S+)$/i)){const k=m[1].toLowerCase(),u=SITES[k]||(/^(https:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(\/\S*)?$/i.test(m[1])?(/^https:/i.test(m[1])?m[1]:"https://"+m[1]):null);if(u){window.open(u,"_blank","noopener");toast("Opening "+k);done=true}}
+else if(m=t.match(/^add task:?\s+(.+)$/i)){addTask(m[1].slice(0,200));toast("Task added");done=true}
+else if(/^(show|my) tasks$/i.test(t)){open_();done=true}
+if(done){e.preventDefault();e.stopImmediatePropagation();input.value="";input.dispatchEvent(new Event("input"))}},true);
+/* CSV */
+function parse(t){const R=[];let r=[],c="",Q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(Q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else Q=false}else c+=ch}else if(ch=='"')Q=true;else if(ch==','){r.push(c);c=""}else if(ch=="\n"){r.push(c);R.push(r);r=[];c=""}else if(ch!="\r")c+=ch}if(c||r.length){r.push(c);R.push(r)}return R.filter(x=>x.some(v=>v.trim()))}
+let report="";
+q("rtCsv").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;q("rtAsk").hidden=true;if(f.size>2e6){q("rtOut").textContent="Choose a file under 2 MB.";return}
+const R=parse((await f.text()).replace(/^\uFEFF/,""));if(R.length<2){q("rtOut").textContent="No data rows found.";return}
+const H=R[0],D=R.slice(1),L=[f.name+": "+D.length+" rows, "+H.length+" columns"];
+H.forEach((h,i)=>{const v=D.map(r=>(r[i]||"").replace(/[,₹$\s]/g,"")).filter(x=>x!=="").map(Number);if(v.length&&v.every(Number.isFinite)){const sum=v.reduce((a,b)=>a+b,0),f2=x=>+x.toFixed(2);L.push(h+": total "+f2(sum)+", average "+f2(sum/v.length)+", min "+f2(v.reduce((a,b)=>Math.min(a,b)))+", max "+f2(v.reduce((a,b)=>Math.max(a,b))))}});
+report=L.join("\n");q("rtOut").textContent=report;q("rtAsk").hidden=false};
+q("rtAsk").onclick=()=>{if(busy){toast("Wait for the current reply");return}box.classList.remove("on");ask("Give me business insights from this CSV summary. Use only these numbers.\n"+report.slice(0,3000),false)};
+/* headers */
+q("rtSF").onsubmit=async e=>{e.preventDefault();const out=q("rtSec");out.textContent="Checking…";try{const r=await fetch(PROXY_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"headers",url:q("rtURL").value.trim()})});const j=await r.json();if(!r.ok||!j.checks)throw new Error(j.error&&j.error.message||"Update your Worker first");out.textContent="HTTP "+j.status+"\n"+j.checks.map(c=>(c.value?"✓ ":"✗ missing: ")+c.name).join("\n")}catch(x){out.textContent=x.message}};
+/* agents */
+const ag=q("rtAgent");try{ag.value=localStorage.getItem("rossie-agent")||""}catch(e){}
+ag.onchange=()=>{try{localStorage.setItem("rossie-agent",ag.value)}catch(e){}toast(ag.options[ag.selectedIndex].text+" agent")};
 })();
 </script>
 </body>
